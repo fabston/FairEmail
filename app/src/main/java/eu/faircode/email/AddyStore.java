@@ -51,7 +51,9 @@ public class AddyStore {
     static final String PREF_WARN_DIRECT = "ext_addy_warn_direct";
     static final String PREF_TRUSTED = "ext_addy_trusted";
     static final String PREF_SENDERS = "ext_addy_senders";
+    // Earlier versions offered a sender to aliases whose description names none. Set once those notes are gone.
     static final String PREF_SUGGEST = "ext_addy_suggest";
+    static final String PREF_SUGGESTIONS_CLEARED = "ext_addy_suggestions_cleared";
     private static final String PREF_ALIASES = "ext_addy_aliases";
     private static final String PREF_ALIASES_AT = "ext_addy_aliases_at";
     private static final String PREF_FLAGGED = "ext_addy_flagged";
@@ -107,11 +109,6 @@ public class AddyStore {
     /** Whether mail to an alias from a domain it doesn't expect is flagged. */
     static boolean checkSenders(Context context) {
         return prefs(context).getBoolean(PREF_SENDERS, true);
-    }
-
-    /** Whether an alias that expects no domain yet is offered the one it gets mail from. */
-    static boolean suggestSenders(Context context) {
-        return prefs(context).getBoolean(PREF_SUGGEST, true);
     }
 
     static boolean warnDirect(Context context) {

@@ -36,18 +36,19 @@ public class AddySenders {
     /** Starts every warning, so it's clear where it comes from, and so it can be found again. */
     static final String MARK = "addy.\u2060io: ";
 
-    private static final String SUGGESTION = "tap the icon to expect only ";
-
-    /** Whether a message's warning is one of these, and a real one: not just the offer of a sender for an alias. */
+    /** Whether a message's warning is one of these. */
     static boolean warns(String warning) {
-        return warning != null && warning.contains(MARK) && !warning.contains(SUGGESTION);
+        return warning != null && warning.contains(MARK);
     }
+
+    // The note earlier versions added to mail to an alias whose description names no domain, offering its sender.
+    static final String SUGGESTION = "tap the icon to expect only ";
+    private static final Pattern SUGGESTED = Pattern.compile(Pattern.quote(MARK + SUGGESTION) + "[^,]*? on this alias\\.");
 
     enum Kind {
         UNEXPECTED, // from a domain the alias doesn't expect
         LOOKALIKE, // and one that imitates an expected one
-        FORGED, // from an expected domain, but its authentication failed
-        SUGGEST // the alias expects nothing yet, and this sender could be it
+        FORGED // from an expected domain, but its authentication failed, or it didn't come through addy.io
     }
 
     static class Finding {
@@ -164,19 +165,13 @@ public class AddySenders {
     /**
      * What's wrong with an email to an alias, or null if nothing is. expected is the registrable domains the alias's
      * description names, senderHost the domain the email is really from and senderRoot its registrable part, and
-     * dmarc how addy.io's check of it went. With suggest, an alias that expects nothing yet is offered this sender.
+     * dmarc how addy.io's check of it went. An alias whose description names no domain expects anyone.
      */
-    static Finding check(Collection<String> expected, String senderHost, String senderRoot, String dmarc, boolean suggest) {
-        if (senderRoot == null || senderRoot.isEmpty())
+    static Finding check(Collection<String> expected, String senderHost, String senderRoot, String dmarc) {
+        if (senderRoot == null || senderRoot.isEmpty() || expected.isEmpty())
             return null;
-        boolean failed = "fail".equals(dmarc);
-        if (expected.isEmpty())
-            // A sender that fails its own check isn't one to suggest.
-            return suggest && !failed
-                    ? new Finding(Kind.SUGGEST, MARK + SUGGESTION + shown(senderRoot) + " on this alias.")
-                    : null;
         if (expected.contains(senderRoot))
-            return failed
+            return "fail".equals(dmarc)
                     ? new Finding(Kind.FORGED, MARK + "couldn't confirm this is from " + shown(senderRoot) + ". It may be forged.")
                     : null;
         String imitated = imitated(expected, senderHost == null ? senderRoot : senderHost, senderRoot);
@@ -188,9 +183,16 @@ public class AddySenders {
 
     /** A message's warning without this one, which FairEmail may have joined to its own. Null if nothing is left. */
     static String without(String warning, String text) {
-        if (warning == null)
-            return null;
-        String rest = warning.replace(text, "").trim();
+        return warning == null ? null : tidy(warning.replace(text, ""));
+    }
+
+    /** A message's warning without an earlier version's offer of a sender. Null if nothing is left. */
+    static String withoutSuggestion(String warning) {
+        return warning == null ? null : tidy(SUGGESTED.matcher(warning).replaceAll(""));
+    }
+
+    private static String tidy(String warning) {
+        String rest = warning.trim();
         while (rest.startsWith(","))
             rest = rest.substring(1).trim();
         while (rest.endsWith(","))

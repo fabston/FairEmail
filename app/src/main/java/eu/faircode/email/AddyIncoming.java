@@ -126,7 +126,7 @@ public class AddyIncoming {
                 imessage.getHeader("Authentication-Results"), AddyAddresses.domainOf(alias.email));
         if (finding == null)
             finding = AddySenders.check(expected(context, alias.description), host, root,
-                    AddySenders.dmarc(header(imessage, "X-AnonAddy-Authentication-Results")), AddyStore.suggestSenders(context));
+                    AddySenders.dmarc(header(imessage, "X-AnonAddy-Authentication-Results")));
         if (finding == null)
             return;
         message.warning = message.warning == null ? finding.text : finding.text + ", " + message.warning;
@@ -145,7 +145,7 @@ public class AddyIncoming {
         return kind.name().equals(found.optString("kind"));
     }
 
-    /** What's wrong with a flagged email, short enough for its notification. Null if nothing is, or it's only a suggestion. */
+    /** What's wrong with a flagged email, short enough for its notification. Null if nothing is. */
     static String notificationLabel(Context context, EntityMessage message) {
         JSONObject found = found(context, message);
         if (found == null)
@@ -170,9 +170,9 @@ public class AddyIncoming {
         String sender = found.optString("sender");
         // The warning, without where it's from, which the title says.
         String text = found.optString("text").replace(AddySenders.MARK, "");
-        String said = is(found, AddySenders.Kind.SUGGEST) || text.isEmpty()
-                ? "This alias doesn't expect a sender yet. This email is from " + sender + "."
-                : text.substring(0, 1).toUpperCase(Locale.ROOT) + text.substring(1);
+        if (text.isEmpty())
+            return false;
+        String said = text.substring(0, 1).toUpperCase(Locale.ROOT) + text.substring(1);
 
         Bundle args = new Bundle();
         args.putString("alias", found.optString("alias"));
@@ -188,6 +188,54 @@ public class AddyIncoming {
             builder.setPositiveButton("Expect " + sender, (dialog, which) -> run(context, owner, args, true));
         builder.show();
         return true;
+    }
+
+    /**
+     * Takes away the notes earlier versions added to mail to aliases whose description names no domain, offering
+     * its sender. Once, in the background.
+     */
+    static void clearSuggestions(Context context) {
+        if (AddyStore.prefs(context).getBoolean(AddyStore.PREF_SUGGESTIONS_CLEARED, false))
+            return;
+        Context app = context.getApplicationContext();
+        Helper.getSerialExecutor().submit(() -> {
+            try {
+                DB db = DB.getInstance(app);
+                List<Long> ids = new ArrayList<>();
+                List<String> warnings = new ArrayList<>();
+                try (android.database.Cursor cursor = db.query("SELECT id, warning FROM message WHERE warning LIKE ?",
+                        new Object[]{"%" + AddySenders.SUGGESTION + "%"})) {
+                    while (cursor.moveToNext()) {
+                        ids.add(cursor.getLong(0));
+                        warnings.add(cursor.getString(1));
+                    }
+                }
+                try {
+                    db.beginTransaction();
+                    for (int i = 0; i < ids.size(); i++)
+                        db.message().setMessageWarning(ids.get(i), AddySenders.withoutSuggestion(warnings.get(i)));
+                    db.setTransactionSuccessful();
+                } finally {
+                    db.endTransaction();
+                }
+
+                JSONObject flagged = AddyStore.flagged(app);
+                List<String> suggested = new ArrayList<>();
+                for (Iterator<String> msgids = flagged.keys(); msgids.hasNext(); ) {
+                    String msgid = msgids.next();
+                    JSONObject entry = flagged.optJSONObject(msgid);
+                    if (entry == null || "SUGGEST".equals(entry.optString("kind")))
+                        suggested.add(msgid);
+                }
+                AddyStore.unflag(app, suggested);
+                AddyStore.prefs(app).edit()
+                        .remove(AddyStore.PREF_SUGGEST)
+                        .putBoolean(AddyStore.PREF_SUGGESTIONS_CLEARED, true)
+                        .apply();
+            } catch (Throwable ex) {
+                Log.w(ex);
+            }
+        });
     }
 
     private static void run(Context context, LifecycleOwner owner, Bundle args, boolean expect) {

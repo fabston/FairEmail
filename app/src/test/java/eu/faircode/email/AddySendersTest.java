@@ -14,7 +14,7 @@ public class AddySendersTest {
     private static final List<String> ONE_PASSWORD = Collections.singletonList("1password.com");
 
     private static AddySenders.Kind kind(List<String> expected, String host, String root, String dmarc) {
-        AddySenders.Finding finding = AddySenders.check(expected, host, root, dmarc, true);
+        AddySenders.Finding finding = AddySenders.check(expected, host, root, dmarc);
         return finding == null ? null : finding.kind;
     }
 
@@ -78,7 +78,7 @@ public class AddySendersTest {
 
     @Test
     public void mailFromElsewhereIsFlagged_andImitationsMoreStrongly() {
-        AddySenders.Finding other = AddySenders.check(ONE_PASSWORD, "mailer.shopify.com", "shopify.com", "pass", true);
+        AddySenders.Finding other = AddySenders.check(ONE_PASSWORD, "mailer.shopify.com", "shopify.com", "pass");
         assertEquals(AddySenders.Kind.UNEXPECTED, other.kind);
         // Nothing in a warning is a link: FairEmail would make one of any web address, the suspicious one included.
         assertEquals("addy.io: unexpected sender shopify.com. This alias is for 1password.com.", other.text.replace("\u2060", ""));
@@ -95,17 +95,22 @@ public class AddySendersTest {
     }
 
     @Test
-    public void anAliasThatExpectsNothingIsOfferedItsSender_ifAsked() {
-        AddySenders.Finding suggestion = AddySenders.check(Collections.emptyList(), "mail.1password.com", "1password.com", "pass", true);
-        assertEquals(AddySenders.Kind.SUGGEST, suggestion.kind);
-        assertTrue(suggestion.text.contains("expect only " + AddySenders.shown("1password.com")));
-        // A suggestion isn't a warning, so it isn't shown as one.
-        assertTrue(!AddySenders.warns(suggestion.text) && !AddySenders.warns(null) && !AddySenders.warns("Message too large"));
-        assertTrue(AddySenders.warns(AddySenders.check(ONE_PASSWORD, "evil.io", "evil.io", "pass", true).text));
-        assertNull(AddySenders.check(Collections.emptyList(), "1password.com", "1password.com", "pass", false));
-        // Not a sender that fails its own check, and not one that can't be told.
-        assertNull(AddySenders.check(Collections.emptyList(), "1password.com", "1password.com", "fail", true));
-        assertNull(AddySenders.check(ONE_PASSWORD, null, null, "pass", true));
+    public void anAliasThatExpectsNothingIsLeftAlone() {
+        assertNull(kind(Collections.emptyList(), "mail.1password.com", "1password.com", "pass"));
+        assertNull(kind(Collections.emptyList(), "1password.com", "1password.com", "fail"));
+        assertNull(kind(ONE_PASSWORD, null, null, "pass"));
+        assertTrue(AddySenders.warns(AddySenders.check(ONE_PASSWORD, "evil.io", "evil.io", "pass").text));
+        assertTrue(!AddySenders.warns(null) && !AddySenders.warns("Message too large"));
+    }
+
+    @Test
+    public void anEarlierVersionsOfferOfASenderIsTakenAway() {
+        String offer = AddySenders.MARK + AddySenders.SUGGESTION + AddySenders.shown("1password.com") + " on this alias.";
+        assertNull(AddySenders.withoutSuggestion(offer));
+        assertEquals("Message too large", AddySenders.withoutSuggestion(offer + ", Message too large"));
+        String warning = AddySenders.MARK + "unexpected sender b.com. This alias is for a.com.";
+        assertEquals(warning, AddySenders.withoutSuggestion(warning));
+        assertNull(AddySenders.withoutSuggestion(null));
     }
 
     @Test

@@ -677,6 +677,8 @@ public class ExtHooks {
 
     /** True if this is a build from FairEmail Plus's GitHub workflow, which then checks its own releases instead. */
     static boolean checkUpdate(AppCompatActivity activity, boolean always) {
+        // Runs as the app opens, which also suits tidying up after an earlier version.
+        AddyIncoming.clearSuggestions(activity);
         return PlusUpdates.check(activity, always);
     }
 }
