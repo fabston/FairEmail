@@ -28,6 +28,7 @@ import org.json.JSONObject;
 
 import java.net.IDN;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -124,9 +125,14 @@ public class AddyIncoming {
         // Anyone who knows your real address can write to it with addy.io's headers. Your provider's word comes first.
         AddySenders.Finding finding = AddySenders.arrival(
                 imessage.getHeader("Authentication-Results"), AddyAddresses.domainOf(alias.email));
-        if (finding == null)
-            finding = AddySenders.check(expected(context, alias.description), host, root,
-                    AddySenders.dmarc(header(imessage, "X-AnonAddy-Authentication-Results")));
+        String dmarc = AddySenders.dmarc(header(imessage, "X-AnonAddy-Authentication-Results"));
+        if (finding == null && AddySenders.check(expected(context, alias.description), host, root, dmarc) != null) {
+            // Its description may have changed on addy.io since the list was fetched, so it's looked at again first.
+            alias = AddyStore.currentAlias(context, alias.id);
+            if (alias == null)
+                return;
+            finding = AddySenders.check(expected(context, alias.description), host, root, dmarc);
+        }
         if (finding == null)
             return;
         message.warning = message.warning == null ? finding.text : finding.text + ", " + message.warning;
@@ -161,7 +167,7 @@ public class AddyIncoming {
 
     /**
      * What to do about a flagged email, when its warning icon is tapped: expect its sender on the alias from now on,
-     * or turn the alias off. False if the message's warning isn't one of these.
+     * turn the alias off, or just take the warning off this email. False if the message's warning isn't one of these.
      */
     static boolean showActions(Context context, LifecycleOwner owner, EntityMessage message) {
         JSONObject found = found(context, message);
@@ -174,18 +180,23 @@ public class AddyIncoming {
             return false;
         String said = text.substring(0, 1).toUpperCase(Locale.ROOT) + text.substring(1);
 
+        AddyClient.Alias alias = AddyStore.savedAlias(context, found.optString("alias"));
+        if (alias != null)
+            said = "Came through " + alias.email + ". " + said;
+
         Bundle args = new Bundle();
         args.putString("alias", found.optString("alias"));
         args.putString("sender", sender);
+        args.putString("msgid", message.msgid);
 
         AlertDialog.Builder builder = new AlertDialog.Builder(context)
                 .setTitle("addy.io")
                 .setMessage(said + "\n\nWhat an alias expects is the domains in its description on addy.io.")
-                .setNeutralButton("Turn off alias", (dialog, which) -> run(context, owner, args, false))
-                .setNegativeButton(android.R.string.cancel, null);
+                .setNeutralButton("Turn off alias", (dialog, which) -> run(context, owner, args, "off"))
+                .setNegativeButton("Remove warning", (dialog, which) -> run(context, owner, args, "remove"));
         // A sender that failed its own check is already expected, and one that can't be read can't be: nothing to add.
         if (!is(found, AddySenders.Kind.FORGED) && !UNREADABLE.equals(sender))
-            builder.setPositiveButton("Expect " + sender, (dialog, which) -> run(context, owner, args, true));
+            builder.setPositiveButton("Expect " + sender, (dialog, which) -> run(context, owner, args, "expect"));
         builder.show();
         return true;
     }
@@ -238,16 +249,33 @@ public class AddyIncoming {
         });
     }
 
-    private static void run(Context context, LifecycleOwner owner, Bundle args, boolean expect) {
-        args.putBoolean("expect", expect);
+    /** Takes a warning off the emails with this Message-ID, and forgets it. */
+    private static void clear(Context context, String msgid, String text) {
+        DB db = DB.getInstance(context);
+        for (EntityMessage message : db.message().getMessagesByMsgId(null, msgid))
+            db.message().setMessageWarning(message.id, AddySenders.without(message.warning, text));
+    }
+
+    private static void run(Context context, LifecycleOwner owner, Bundle args, String action) {
+        args.putString("action", action);
         new SimpleTask<String>() {
             @Override
             protected String onExecute(Context context, Bundle args) throws Throwable {
+                String action = args.getString("action");
+                if ("remove".equals(action)) {
+                    String msgid = args.getString("msgid");
+                    JSONObject entry = AddyStore.flagged(context).optJSONObject(msgid);
+                    if (entry != null)
+                        clear(context, msgid, entry.optString("text"));
+                    AddyStore.unflag(context, Collections.singletonList(msgid));
+                    return "Warning removed";
+                }
+
                 String sender = args.getString("sender");
                 AddyClient.Alias alias = AddyStore.knownAlias(context, args.getString("alias"), null);
                 if (alias == null)
                     throw new IllegalArgumentException("That alias isn't on addy.io any more");
-                if (!args.getBoolean("expect")) {
+                if ("off".equals(action)) {
                     AddyStore.client(context).deactivate(alias.id);
                     AddyStore.aliasesChanged();
                     return alias.email + " is turned off";
@@ -263,7 +291,6 @@ public class AddyIncoming {
                 }
 
                 // Take the warning off every email it no longer applies to.
-                DB db = DB.getInstance(context);
                 JSONObject flagged = AddyStore.flagged(context);
                 List<String> cleared = new ArrayList<>();
                 for (Iterator<String> msgids = flagged.keys(); msgids.hasNext(); ) {
@@ -272,8 +299,7 @@ public class AddyIncoming {
                     if (entry == null || !alias.id.equals(entry.optString("alias")) || !sender.equals(entry.optString("sender")) ||
                             AddySenders.Kind.FORGED.name().equals(entry.optString("kind")))
                         continue;
-                    for (EntityMessage message : db.message().getMessagesByMsgId(null, msgid))
-                        db.message().setMessageWarning(message.id, AddySenders.without(message.warning, entry.optString("text")));
+                    clear(context, msgid, entry.optString("text"));
                     cleared.add(msgid);
                 }
                 AddyStore.unflag(context, cleared);

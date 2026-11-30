@@ -337,10 +337,10 @@ public class AddyStore {
         return null;
     }
 
-    /** Whether it's time to fetch the list again: it's old or lacks the alias, and it wasn't just tried. */
-    private static synchronized boolean shouldRefresh(boolean missing) {
+    /** Whether it's time to fetch the list again: it's older than maxAge or lacks the alias, and it wasn't just tried. */
+    private static synchronized boolean shouldRefresh(boolean missing, long maxAge) {
         long now = System.currentTimeMillis();
-        if ((!missing && now - knownAt <= KNOWN_FRESH_MS) || now - knownTriedAt <= KNOWN_RETRY_MS)
+        if ((!missing && now - knownAt <= maxAge) || now - knownTriedAt <= KNOWN_RETRY_MS)
             return false;
         knownTriedAt = now;
         return true;
@@ -352,8 +352,22 @@ public class AddyStore {
      * it isn't yours. Runs on a background thread.
      */
     static AddyClient.Alias knownAlias(Context context, String id, String email) {
+        return knownAlias(context, id, email, KNOWN_FRESH_MS);
+    }
+
+    /** As knownAlias, but from a list no more than ten minutes old, as when what it says decides on a warning. */
+    static AddyClient.Alias currentAlias(Context context, String id) {
+        return knownAlias(context, id, null, KNOWN_RETRY_MS);
+    }
+
+    /** One of your aliases by its id, from the saved list alone, so quick enough for the screen. Null if it isn't there. */
+    static AddyClient.Alias savedAlias(Context context, String id) {
+        return find(context, id, null);
+    }
+
+    private static AddyClient.Alias knownAlias(Context context, String id, String email, long maxAge) {
         AddyClient.Alias alias = find(context, id, email);
-        if (shouldRefresh(alias == null))
+        if (shouldRefresh(alias == null, maxAge))
             try {
                 aliases(context, true);
                 alias = find(context, id, email);
