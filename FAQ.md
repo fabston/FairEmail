@@ -635,7 +635,8 @@ Sometimes the right host name is in the error message.
 
 You should try to fix this by contacting your provider or by getting a valid security certificate
 because invalid security certificates are insecure and allow [man-in-the-middle attacks](https://en.wikipedia.org/wiki/Man-in-the-middle_attack).
-If money is an obstacle, you can get free security certificates from [Let’s Encrypt](https://letsencrypt.org).
+
+You could disable the option '*Check host name against server certificates*' on the connection settings tab page to temporarily workaround the issue.
 
 The quick, but unsafe solution (not advised), is to enable *Insecure connections* in the advanced identity settings
 (navigation menu, tap *Settings*, tap *Manual setup*, tap *Identities*, tap the identity, tap *Advanced*).
@@ -1691,6 +1692,9 @@ You can try to increase the connection timeout in the connection settings of Fai
 Some devices have a firewall, which you can access like this:
 
 Android *Settings, Data usage, Three-dots overflow menu, Data usage control*
+
+Sometimes, an email server blocks a range of network addresses incorrectly, which might cause this problem too.
+You can try to get a new network address for WiFi by turning your modem/router for ca. 20 minutes off and for mobile data by turning flight mode on for ca. 10 minutes.
 
 The error *... Connection refused ...* (ECONNREFUSED) means that the email server
 or something between the email server and the app, like a firewall, actively refused the connection.
