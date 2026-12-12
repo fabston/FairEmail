@@ -787,7 +787,7 @@ public class HtmlHelper {
                                 }
 
                                 if (bg == null) {
-                                    if (color != null && view)
+                                    if (color != null && view && TextHelper.hasLetterOrDigit(element.text()))
                                         color = adjustColor(dark, textColorPrimary, color);
                                 } else if (bg == Color.TRANSPARENT) {
                                     // Background color was suppressed because "no color"

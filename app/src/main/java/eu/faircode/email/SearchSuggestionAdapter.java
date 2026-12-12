@@ -9,7 +9,6 @@ package eu.faircode.email;
 import android.content.Context;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
 
@@ -79,6 +78,7 @@ class SearchSuggestionAdapter extends RecyclerView.Adapter<SearchSuggestionAdapt
 
     static class Holder extends RecyclerView.ViewHolder {
         final TextView text;
+
         Holder(@NonNull TextView view) {
             super(view);
             text = view;
