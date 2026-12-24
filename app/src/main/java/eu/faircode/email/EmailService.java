@@ -65,6 +65,7 @@ import java.net.UnknownHostException;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.security.PrivateKey;
+import java.security.Provider;
 import java.security.Security;
 import java.security.cert.CertPathValidatorException;
 import java.security.cert.CertificateException;
@@ -515,8 +516,6 @@ public class EmailService implements AutoCloseable {
             boolean bc = prefs.getBoolean("bouncy_castle", false);
             boolean fips = prefs.getBoolean("bc_fips", false);
             boolean pqonly = prefs.getBoolean("bc_pq_only", false);
-            if (host.endsWith(".gmail.com"))
-                bc = false;
             factory = new SSLSocketFactoryService(
                     context, host, port, insecure, dane,
                     ssl_harden, strict, cert_strict, cert_transparency, check_names,
@@ -584,8 +583,7 @@ public class EmailService implements AutoCloseable {
                     }
 
                     String msg = ex.getMessage();
-                    if ((auth == AUTH_TYPE_GMAIL || auth == AUTH_TYPE_OAUTH) &&
-                            msg != null && msg.endsWith("Invalid credentials (Failure)"))
+                    if (msg != null && msg.endsWith("Invalid credentials (Failure)"))
                         msg += "\n" + context.getString(R.string.title_service_token);
 
                     if (auth == AUTH_TYPE_OAUTH) {
@@ -650,6 +648,9 @@ public class EmailService implements AutoCloseable {
                     at com.sun.mail.imap.IMAPStore.protocolConnect(SourceFile:24)
              */
             if (ex.getMessage() != null && ex.getMessage().contains("Command Error. 10"))
+                throw new AuthenticationFailedException(context.getString(R.string.title_service_error10), ex);
+
+            if (ex.getMessage() != null && ex.getMessage().contains("Spam abuse detected from IP range. AS(130)"))
                 throw new AuthenticationFailedException(context.getString(R.string.title_service_error10), ex);
 
             if (purpose == PURPOSE_CHECK) {
@@ -737,6 +738,8 @@ public class EmailService implements AutoCloseable {
         } catch (MessagingException ex) {
             crumb.put("exception", ex + "\n" + android.util.Log.getStackTraceString(ex));
             Log.breadcrumb("Connection failed", crumb);
+
+            SSLHelper.checkKeyError(context, ex);
 
             /*
                 * OK IMAP4 ready
@@ -901,6 +904,9 @@ public class EmailService implements AutoCloseable {
                 }
             }
 
+            throw ex;
+        } catch (Throwable ex) {
+            SSLHelper.checkKeyError(context, ex);
             throw ex;
         }
     }
@@ -1217,6 +1223,10 @@ public class EmailService implements AutoCloseable {
             this.chain = chain;
             this.trustedFingerprint = fingerprint;
 
+            Provider provider = null;
+            if (bc)
+                provider = new BouncyCastleJsseProvider(fips);
+
             TrustManager[] tms = SSLHelper.getTrustManagers(
                     context, server, port, secure, dane, cert_strict, cert_transparency, check_names, trustedFingerprint,
                     new SSLHelper.ITrust() {
@@ -1235,7 +1245,12 @@ public class EmailService implements AutoCloseable {
                     ks.load(null, new char[0]);
                     ks.setKeyEntry(server, key, new char[0], chain);
 
-                    KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+                    KeyManagerFactory kmf = (bc
+                            ? KeyManagerFactory.getInstance("PKIX", provider)
+                            : KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()));
+                    Log.i("Client certificate" +
+                            " provider=" + kmf.getProvider().getName() +
+                            " algorithm=" + kmf.getAlgorithm());
                     kmf.init(ks, new char[0]);
                     km = kmf.getKeyManagers();
 
@@ -1250,7 +1265,7 @@ public class EmailService implements AutoCloseable {
             SSLContext sslContext;
             String protocol = (insecure ? "SSL" : "TLS");
             if (bc)
-                sslContext = SSLContext.getInstance(protocol, new BouncyCastleJsseProvider(fips));
+                sslContext = SSLContext.getInstance(protocol, provider);
             else
                 sslContext = SSLContext.getInstance(protocol);
             Log.i("Using protocol=" + protocol + " bc=" + bc + " FIPS=" + fips);
@@ -1298,6 +1313,15 @@ public class EmailService implements AutoCloseable {
         private Socket configure(Socket socket) throws SocketException {
             if (socket instanceof SSLSocket) {
                 SSLSocket sslSocket = (SSLSocket) socket;
+                sslSocket.addHandshakeCompletedListener(event -> {
+                    try {
+                        java.security.cert.Certificate[] sent = event.getLocalCertificates();
+                        Log.i("TLS handshake protocol=" + event.getSession().getProtocol()
+                                + " client certificates=" + (sent == null ? 0 : sent.length));
+                    } catch (Throwable ex) {
+                        Log.e(ex);
+                    }
+                });
 
                 if (!secure) {
                     Log.i("SSL insecure");

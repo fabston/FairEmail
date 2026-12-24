@@ -581,7 +581,7 @@
     <string name="title_advanced_http_redirect">Allow connection redirection</string>
     <string name="title_advanced_bouncy_castle">Use Bouncy Castle\'s secure socket provider (JSSE)</string>
     <string name="title_advanced_bouncy_castle_remark">Enabling this can lead to connection problems</string>
-    <string name="title_advanced_fips_mode">Apply TLS restrictions</string>
+    <string name="title_advanced_fips_mode" translatable="false">FIPS mode</string>
     <string name="title_advanced_pq_only">Post-Quantum Encryption only</string>
     <string name="title_advanced_local_network">Local network permissions</string>
     <string name="title_advanced_manage_connectivity">Manage connectivity</string>
@@ -863,6 +863,7 @@
     <string name="title_advanced_disconnect_auto_update">Automatically update lists weekly</string>
     <string name="title_advanced_disconnect_links">Use lists to warn about tracking links</string>
     <string name="title_advanced_disconnect_images">Use lists to recognize tracking images</string>
+    <string name="title_advanced_easyprivacy_list" translatable="false">EasyPrivacy tracker protection lists</string>
     <string name="title_advanced_clear_all_hint">This will delete all app data from your device, including configured email accounts, messages, settings, and any collected data.</string>
     <string name="title_advanced_mnemonic">Delete data remotely</string>
     <string name="title_advanced_mnemonic_hint">Any email received with the below words in the subject line will automatically and immediately delete the app data</string>
@@ -1005,6 +1006,7 @@
     <string name="title_advanced_undo_manager" translatable="false">Use Android\'s undo manager</string>
     <string name="title_advanced_browser_zoom" translatable="false">Use browser zoom</string>
     <string name="title_advanced_viewport_height" translatable="false">Viewport height</string>
+    <string name="title_advanced_viewport_extra" translatable="false">Viewport extra</string>
     <string name="title_advanced_ignore_formatted_size" translatable="false">Ignore formatted size</string>
     <string name="title_advanced_show_recent" translatable="false">Show recent flag</string>
     <string name="title_advanced_modseq" translatable="false">MODSEQ</string>
