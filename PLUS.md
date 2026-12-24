@@ -99,7 +99,7 @@ The app built this way checks the repository's releases itself, as FairEmail's o
 
 Three things it can't do:
 
-- Push a merge in which FairEmail changed its own workflow files, as GitHub doesn't let a workflow do that. The run fails at the last step, and you merge that release by hand instead.
+- Push a merge in which FairEmail changed its own workflow files, unless you give it a token that may. GitHub never lets a workflow's own token do that. Without one, the run fails at the last step, its summary says so, and you merge that release by hand. To let it, create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for this repository only, with **Contents** and **Workflows** set to read and write, and add it under **Settings → Secrets and variables → Actions** as the repository secret `PUSH_TOKEN`. Only the `publish` job uses it, to push the merge. Tokens expire, so renew it when GitHub emails you.
 - Notice an extension that builds but no longer shows up. Check the addy.io warning, the Extensions card, the side menu and an attachment's long-press menu after each release.
 - Keep running if the repository sees no activity for 60 days. GitHub then pauses the daily check until you turn it back on.
 
