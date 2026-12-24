@@ -35,7 +35,7 @@ jobs:
       tag: ${{ steps.release.outputs.tag }}
       release: ${{ steps.release.outputs.sha }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -83,7 +83,7 @@ jobs:
 
       - name: Set up JDK 21
         if: steps.release.outputs.build == 'true'
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           java-version: '21'
           distribution: 'temurin'
@@ -111,7 +111,7 @@ jobs:
 
       - name: Keep the APK for signing
         if: steps.release.outputs.build == 'true'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: apk-not-yet-signed
           path: app/build/outputs/apk/github/release/*.apk
@@ -125,7 +125,7 @@ jobs:
     environment: signing
     permissions: {}
     steps:
-      - uses: actions/download-artifact@v6
+      - uses: actions/download-artifact@v8
         with:
           name: apk-not-yet-signed
           path: apk
@@ -148,7 +148,7 @@ jobs:
           done
           rm -f "$RUNNER_TEMP/release.keystore" signed/*.idsig
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: FairEmail-Plus-signed
           path: signed/*.apk
@@ -162,7 +162,7 @@ jobs:
     permissions:
       contents: write # pushes the merge and publishes the release
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           # GitHub never lets this job's own token push a change to a workflow file, and FairEmail's releases
@@ -193,7 +193,7 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/download-artifact@v6
+      - uses: actions/download-artifact@v8
         with:
           name: FairEmail-Plus-signed
           path: signed
